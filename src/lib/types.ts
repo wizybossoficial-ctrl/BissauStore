@@ -14,12 +14,13 @@ export interface Product {
   subCategory?: ElectronicsSubCategory | string; // e.g. 'phones', 'computers', 'tvs', 'gaming'
   brand?: string; // e.g. 'Apple', 'Samsung', 'Sony', 'Tecno', 'Infinix', 'HP', 'Dell', 'Nintendo'
   image: string;
-  rating: number;
-  reviewsCount: number;
+  rating?: number;
+  reviewsCount?: number;
   inStock: boolean;
   stockCount: number;
   isFlashDeal?: boolean;
   vendorEmail?: string; // owner seller; records without it belong to the main seller
+  vendorPhone?: string;
 }
 
-export type Language = 'pt' | 'en';
+export type Language = 'pt' | 'en' | 'fr';

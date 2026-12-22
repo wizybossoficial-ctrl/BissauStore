@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, LockKeyhole, Mail, ShoppingBag } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
-import { signInLocally } from '@/lib/localAuth';
+import { LocalAuthError, signInLocally } from '@/lib/localAuth';
 
 export default function SignInPage() {
   const { t } = useStore();
@@ -24,7 +24,7 @@ export default function SignInPage() {
       await signInLocally(email, password);
       router.push('/');
     } catch (caughtError) {
-      setError(caughtError instanceof Error ? caughtError.message : t.account.signInError);
+      setError(caughtError instanceof LocalAuthError ? t.account[caughtError.code] : t.account.signInError);
     } finally {
       setIsSubmitting(false);
     }
@@ -52,7 +52,7 @@ export default function SignInPage() {
               <span className="mb-1.5 block text-sm font-semibold text-gray-700">{t.account.email}</span>
               <span className="relative block">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-                <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="nome@exemplo.com" className="w-full rounded-xl border border-gray-200 bg-white py-3 pl-10 pr-3 text-sm text-gray-900 outline-none transition focus:border-brand-orange focus:ring-4 focus:ring-brand-orange/10" />
+                <input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder={t.account.emailPlaceholder} className="w-full rounded-xl border border-gray-200 bg-white py-3 pl-10 pr-3 text-sm text-gray-900 outline-none transition focus:border-brand-orange focus:ring-4 focus:ring-brand-orange/10" />
               </span>
             </label>
             <label className="block">

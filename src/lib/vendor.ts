@@ -4,9 +4,14 @@ import type { Product } from './types';
 
 // Provided by VendorAdminGate once a vendor session has been verified.
 export const VendorEmailContext = createContext<string | null>(null);
+export const VendorPhoneContext = createContext<string | null>(null);
 
 export function useVendorEmail(): string | null {
   return useContext(VendorEmailContext);
+}
+
+export function useVendorPhone(): string | null {
+  return useContext(VendorPhoneContext);
 }
 
 const normalize = (email: string) => email.trim().toLowerCase();

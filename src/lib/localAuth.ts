@@ -10,6 +10,14 @@ export interface LocalAccount {
   storeName?: string;
 }
 
+export type LocalAuthErrorCode = 'emailExists' | 'localAccountsInvalid' | 'signInError';
+
+export class LocalAuthError extends Error {
+  constructor(public readonly code: LocalAuthErrorCode) {
+    super(code);
+  }
+}
+
 type NewLocalAccount = Omit<LocalAccount, 'passwordHash'> & { password: string };
 
 const accountsStorageKey = 'bissau_store_local_accounts';
@@ -23,7 +31,7 @@ function getStoredAccounts(): LocalAccount[] {
 
   const accounts: unknown = JSON.parse(value);
   if (!Array.isArray(accounts)) {
-    throw new Error('Os dados locais das contas são inválidos.');
+    throw new LocalAuthError('localAccountsInvalid');
   }
 
   return accounts as LocalAccount[];
@@ -40,7 +48,7 @@ export async function createLocalAccount({ password, email, ...account }: NewLoc
   const accounts = getStoredAccounts();
 
   if (accounts.some((existingAccount) => existingAccount.email === normalizedEmail)) {
-    throw new Error('Já existe uma conta com este e-mail neste navegador.');
+    throw new LocalAuthError('emailExists');
   }
 
   const newAccount: LocalAccount = {
@@ -61,7 +69,7 @@ export async function signInLocally(email: string, password: string): Promise<vo
   );
 
   if (!account) {
-    throw new Error('E-mail ou palavra-passe incorretos.');
+    throw new LocalAuthError('signInError');
   }
 
   localStorage.setItem(sessionStorageKey, account.email);

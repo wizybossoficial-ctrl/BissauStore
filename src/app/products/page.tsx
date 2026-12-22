@@ -1,26 +1,29 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '@/context/StoreContext';
 import ProductCard from '@/components/ProductCard';
 import ProductDetailClient from './[id]/ProductDetailClient';
+import MarketplaceEmptyState from '@/components/MarketplaceEmptyState';
 import { Category } from '@/lib/types';
 import { Search, Filter, SlidersHorizontal } from 'lucide-react';
 
 // Electronics Subcategories & Brands
 const ELECTRONICS_SUBCATEGORIES = [
-  { id: 'all', label: 'Todos', icon: '⚡' },
-  { id: 'telefones', label: 'Telemóveis', icon: '📱' },
-  { id: 'computadores', label: 'Computadores', icon: '💻' },
-  { id: 'tvs', label: 'TVs & Som', icon: '📺' },
-  { id: 'consolas', label: 'Consolas & Gaming', icon: '🎮' },
+  { id: 'all', translationKey: 'all' as const, icon: '⚡' },
+  { id: 'phones', translationKey: 'phones' as const, icon: '📱' },
+  { id: 'computers', translationKey: 'computers' as const, icon: '💻' },
+  { id: 'tvs', translationKey: 'tvs' as const, icon: '📺' },
+  { id: 'gaming', translationKey: 'gaming' as const, icon: '🎮' },
+  { id: 'audio_wearables', translationKey: 'audio' as const, icon: '🎧' },
 ];
 
 const POPULAR_BRANDS: Record<string, string[]> = {
-  telefones: ['Apple', 'Samsung', 'Xiaomi', 'Tecno', 'Infinix'],
-  computadores: ['HP', 'Dell', 'Lenovo', 'Apple', 'Asus'],
+  phones: ['Apple', 'Samsung', 'Xiaomi', 'Tecno', 'Infinix'],
+  computers: ['HP', 'Dell', 'Lenovo', 'Apple', 'Asus'],
   tvs: ['Samsung', 'LG', 'Sony', 'Hisense'],
-  consolas: ['Sony PlayStation', 'Microsoft Xbox', 'Nintendo'],
+  gaming: ['Sony PlayStation', 'Microsoft Xbox', 'Nintendo'],
+  audio_wearables: ['Apple', 'JBL', 'Sony', 'Samsung'],
 };
 
 export default function ProductsPage() {
@@ -55,12 +58,12 @@ export default function ProductsPage() {
     const matchesSubCategory =
       selectedCategory !== 'eletronicos' ||
       selectedSubCategory === 'all' ||
-      (product as any).subCategory === selectedSubCategory;
+      product.subCategory === selectedSubCategory;
 
     const matchesBrand =
       selectedCategory !== 'eletronicos' ||
       selectedBrand === 'all' ||
-      (product as any).brand === selectedBrand;
+      product.brand === selectedBrand;
 
     const query = searchQuery.toLowerCase().trim();
     const matchesSearch =
@@ -76,11 +79,19 @@ export default function ProductsPage() {
   const sortedProducts = [...filteredProducts].sort((a, b) => {
     if (sortBy === 'price-asc') return a.price - b.price;
     if (sortBy === 'price-desc') return b.price - a.price;
-    return b.rating - a.rating;
+    return (b.rating ?? 0) - (a.rating ?? 0);
   });
 
   if (detailProductId) {
     return <ProductDetailClient productId={detailProductId} />;
+  }
+
+  if (products.length === 0) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-12">
+        <MarketplaceEmptyState />
+      </div>
+    );
   }
 
   return (
@@ -90,7 +101,7 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{t.nav.products}</h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            {sortedProducts.length} produtos no catálogo
+            {t.productsPage.catalogCount.replace('{count}', String(sortedProducts.length))}
           </p>
         </div>
 
@@ -114,9 +125,9 @@ export default function ProductsPage() {
               onChange={(e: any) => setSortBy(e.target.value)}
               className="bg-white border border-gray-200 text-xs sm:text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-brand-orange"
             >
-              <option value="featured">Mais Populares</option>
-              <option value="price-asc">Preço: Mais Baixo</option>
-              <option value="price-desc">Preço: Mais Alto</option>
+              <option value="featured">{t.productsPage.sortFeatured}</option>
+              <option value="price-asc">{t.productsPage.sortPriceLow}</option>
+              <option value="price-desc">{t.productsPage.sortPriceHigh}</option>
             </select>
           </div>
         </div>
@@ -147,7 +158,7 @@ export default function ProductsPage() {
         <div className="space-y-4 p-4 rounded-2xl bg-gray-50 border border-gray-200/80">
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
-              Tipo de Equipamento Eletrónico:
+              {t.productsPage.equipmentType}
             </h3>
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               {ELECTRONICS_SUBCATEGORIES.map((sub) => (
@@ -162,7 +173,7 @@ export default function ProductsPage() {
                     : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
                     }`}
                 >
-                  {sub.icon} {sub.label}
+                  {sub.icon} {sub.translationKey === 'all' ? t.categories.all : t.productsPage[sub.translationKey]}
                 </button>
               ))}
             </div>
@@ -172,7 +183,7 @@ export default function ProductsPage() {
           {selectedSubCategory !== 'all' && POPULAR_BRANDS[selectedSubCategory] && (
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
-                Selecionar Marca:
+                {t.productsPage.selectBrand}
               </h4>
               <div className="flex items-center gap-2 flex-wrap">
                 <button
@@ -182,7 +193,7 @@ export default function ProductsPage() {
                     : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
                     }`}
                 >
-                  Todas as Marcas
+                  {t.productsPage.allBrands}
                 </button>
                 {POPULAR_BRANDS[selectedSubCategory].map((brand) => (
                   <button
@@ -214,9 +225,9 @@ export default function ProductsPage() {
           <div className="w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center mx-auto text-gray-400">
             <Filter className="w-8 h-8" />
           </div>
-          <h3 className="text-lg font-bold text-gray-800">Nenhum produto encontrado</h3>
+          <h3 className="text-lg font-bold text-gray-800">{t.productsPage.emptyTitle}</h3>
           <p className="text-xs text-gray-500 max-w-sm mx-auto">
-            Não encontramos produtos para esta pesquisa ou categoria. Tente limpar os filtros.
+            {t.productsPage.emptyDescription}
           </p>
           <button
             onClick={() => {
@@ -227,7 +238,7 @@ export default function ProductsPage() {
             }}
             className="px-5 py-2.5 rounded-xl bg-brand-orange text-white text-xs font-bold shadow-sm"
           >
-            Limpar Filtros
+            {t.productsPage.resetFilters}
           </button>
         </div>
       )}

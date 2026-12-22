@@ -1,12 +1,12 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Product } from '@/lib/types';
 import { INITIAL_PRODUCTS } from '@/lib/data';
 import { useStore } from '@/context/StoreContext';
 import { formatXOF } from '@/lib/formatters';
+import { buildWhatsAppUrl } from '@/lib/siteConfig';
 import { Star, MessageCircle } from 'lucide-react';
 
 interface ProductCardProps {
@@ -23,16 +23,16 @@ export default function ProductCard({ product }: ProductCardProps) {
     ? `/products/${product.id}`
     : `/products?product=${encodeURIComponent(product.id)}`;
 
-  const whatsappMessage = encodeURIComponent(
-    `Olá BissauStore! Tenho interesse em ${title}, anunciado por ${formatXOF(product.price)}. Está disponível?`
-  );
+  const whatsappMessage = t.contact.productInquiry
+    .replace('{name}', title)
+    .replace('{price}', formatXOF(product.price, language));
 
   return (
     <div className="group bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-300 flex flex-col overflow-hidden relative">
       {/* Flash deal or discount tag */}
       {product.isFlashDeal && (
         <div className="absolute top-3 left-3 z-10 bg-brand-red text-white text-[11px] font-bold px-2.5 py-1 rounded-full shadow-sm flex items-center gap-1">
-          <span>⚡ Oferta Bissau</span>
+          <span>⚡ {t.products.flashBadge}</span>
         </div>
       )}
 
@@ -53,13 +53,15 @@ export default function ProductCard({ product }: ProductCardProps) {
           {/* Category & Rating */}
           <div className="flex items-center justify-between text-xs text-gray-500 mb-1">
             <span className="uppercase tracking-wider font-semibold text-[10px] text-brand-orange">
-              {product.category}
+              {t.categories[product.category]}
             </span>
-            <div className="flex items-center gap-1 text-amber-500 font-bold">
-              <Star className="w-3.5 h-3.5 fill-current" />
-              <span>{product.rating}</span>
-              <span className="text-gray-400 font-normal">({product.reviewsCount})</span>
-            </div>
+            {typeof product.rating === 'number' && typeof product.reviewsCount === 'number' && (
+              <div className="flex items-center gap-1 text-amber-500 font-bold">
+                <Star className="w-3.5 h-3.5 fill-current" />
+                <span>{product.rating}</span>
+                <span className="text-gray-400 font-normal">({product.reviewsCount})</span>
+              </div>
+            )}
           </div>
 
           {/* Title */}
@@ -79,28 +81,29 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="pt-2 border-t border-gray-50">
           <div className="flex items-baseline gap-2">
             <span className="text-lg font-extrabold text-gray-900">
-              {formatXOF(product.price)}
+              {formatXOF(product.price, language)}
             </span>
             {product.originalPrice && (
               <span className="text-xs text-gray-400 line-through">
-                {formatXOF(product.originalPrice)}
+                {formatXOF(product.originalPrice, language)}
               </span>
             )}
           </div>
           <span className="text-[11px] text-emerald-600 font-medium">
-            ● {t.products.inStock} ({product.stockCount} un.)
+            ● {product.inStock && product.stockCount > 0 ? t.products.inStock : t.products.outOfStock}
+            {product.inStock && product.stockCount > 0 ? ` (${product.stockCount} ${t.products.units})` : ''}
           </span>
         </div>
 
         <div className="pt-1">
           <a
-            href={`https://wa.me/245955000000?text=${whatsappMessage}`}
+            href={buildWhatsAppUrl(whatsappMessage, product.vendorPhone)}
             target="_blank"
             rel="noopener noreferrer"
             className="py-2.5 px-3 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center gap-2 transition"
           >
             <MessageCircle className="w-4 h-4 text-emerald-600" />
-            <span>Inquirir via WhatsApp</span>
+            <span>{t.products.inquireWhatsApp}</span>
           </a>
         </div>
       </div>

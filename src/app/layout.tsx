@@ -3,9 +3,10 @@ import './globals.css';
 import { StoreProvider } from '@/context/StoreContext';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { SITE_CONFIG } from '@/lib/siteConfig';
 
 export const metadata: Metadata = {
-  title: 'BissauStore | Catálogo de Produtos da Guiné-Bissau',
+  title: `${SITE_CONFIG.storeName} | Catálogo de Produtos da Guiné-Bissau`,
   description: 'Explore produtos e lojas da Guiné-Bissau e contacte vendedores diretamente pelo WhatsApp.',
   keywords: 'Bissau, Guiné-Bissau, catálogo de produtos, lojas locais, vendedores, WhatsApp',
 };

@@ -4,11 +4,63 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useStore } from '@/context/StoreContext';
-import { formatXOF } from '@/lib/formatters';
+import { formatXOF, normalizeGwPhone } from '@/lib/formatters';
 import { Product, Category } from '@/lib/types';
-import { filterProductsByVendor, useVendorEmail } from '@/lib/vendor';
+import { INITIAL_PRODUCTS } from '@/lib/data';
+import { filterProductsByVendor, useVendorEmail, useVendorPhone } from '@/lib/vendor';
 import VendorAdminGate from '@/components/VendorAdminGate';
-import { ArrowLeft, Plus, Package, Trash2, X, Check, Sparkles } from 'lucide-react';
+import VendorOnboarding from '@/components/VendorOnboarding';
+import { ArrowLeft, Plus, Package, X, Check } from 'lucide-react';
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_STORED_IMAGE_BYTES = 512 * 1024;
+const FALLBACK_PRODUCT_IMAGE =
+  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80';
+
+function formatFileSize(bytes: number): string {
+  return bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function createCompactImageDataUrl(file: File): Promise<{ dataUrl: string; size: number }> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('unsupported-image');
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('image-too-large');
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const longestSide = Math.max(bitmap.width, bitmap.height);
+  const resizeFactor = Math.min(1, 1280 / longestSide);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * resizeFactor));
+  canvas.height = Math.max(1, Math.round(bitmap.height * resizeFactor));
+  const context = canvas.getContext('2d');
+  if (!context) {
+    bitmap.close();
+    throw new Error('canvas-unavailable');
+  }
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+
+  for (const quality of [0.78, 0.65, 0.52]) {
+    let dataUrl = canvas.toDataURL('image/webp', quality);
+    if (!dataUrl.startsWith('data:image/webp')) {
+      dataUrl = canvas.toDataURL('image/jpeg', quality);
+    }
+
+    const size = Math.ceil((dataUrl.length - dataUrl.indexOf(',') - 1) * 0.75);
+    if (size <= MAX_STORED_IMAGE_BYTES) {
+      return { dataUrl, size };
+    }
+  }
+
+  throw new Error('compressed-image-too-large');
+}
 
 export default function AdminProductsPage() {
   return (
@@ -19,8 +71,9 @@ export default function AdminProductsPage() {
 }
 
 function AdminProductsContent() {
-  const { products: allProducts, addProduct } = useStore();
+  const { products: allProducts, addProduct, language, t } = useStore();
   const vendorEmail = useVendorEmail();
+  const vendorPhone = useVendorPhone();
   const products = filterProductsByVendor(allProducts, vendorEmail ?? '');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -32,9 +85,36 @@ function AdminProductsContent() {
   const [originalPrice, setOriginalPrice] = useState('');
   const [stockCount, setStockCount] = useState('10');
   const [image, setImage] = useState('');
+  const [uploadedImage, setUploadedImage] = useState('');
+  const [uploadedImageSize, setUploadedImageSize] = useState('');
+  const [imageError, setImageError] = useState('');
   const [description, setDescription] = useState('');
   const [isFlashDeal, setIsFlashDeal] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setImageError('');
+    try {
+      const preparedImage = await createCompactImageDataUrl(file);
+      setUploadedImage(preparedImage.dataUrl);
+      setUploadedImageSize(`${formatFileSize(file.size)} → ${formatFileSize(preparedImage.size)}`);
+      setImage('');
+    } catch (error) {
+      setUploadedImage('');
+      setUploadedImageSize('');
+      setImageError(
+        error instanceof Error && error.message === 'image-too-large'
+          ? t.admin.imageTooLarge
+          : t.admin.imageConversionFailed
+      );
+    } finally {
+      input.value = '';
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +122,7 @@ function AdminProductsContent() {
     const newProd: Product = {
       id: `prod-${Date.now()}`,
       vendorEmail,
+      vendorPhone: normalizeGwPhone(vendorPhone ?? '') || undefined,
       name,
       nameEn: nameEn || name,
       description,
@@ -51,13 +132,16 @@ function AdminProductsContent() {
       originalPrice: originalPrice ? Number(originalPrice) : undefined,
       stockCount: Number(stockCount),
       inStock: Number(stockCount) > 0,
-      image: image || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80',
-      rating: 5.0,
-      reviewsCount: 1,
+      image: uploadedImage || image || FALLBACK_PRODUCT_IMAGE,
       isFlashDeal,
     };
 
-    addProduct(newProd);
+    try {
+      addProduct(newProd);
+    } catch {
+      setImageError(t.admin.productSaveFailed);
+      return;
+    }
     setSuccessMsg(true);
     setTimeout(() => {
       setSuccessMsg(false);
@@ -69,6 +153,9 @@ function AdminProductsContent() {
       setOriginalPrice('');
       setDescription('');
       setImage('');
+      setUploadedImage('');
+      setUploadedImageSize('');
+      setImageError('');
     }, 1200);
   };
 
@@ -82,11 +169,13 @@ function AdminProductsContent() {
             href="/admin"
             className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-brand-orange font-semibold mb-2 transition"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Voltar ao Painel Geral
+            <ArrowLeft className="w-3.5 h-3.5" /> {t.admin.backDashboard}
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900">Gestão de Inventário</h1>
+          <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{t.admin.productManagement}</h1>
           <p className="text-xs text-gray-500 mt-0.5">
-            {products.length} produtos na sua montra
+            {products.length === 0
+              ? t.admin.productCountZero
+              : t.admin.productCount.replace('{count}', String(products.length))}
           </p>
         </div>
 
@@ -95,22 +184,27 @@ function AdminProductsContent() {
           className="px-4 py-2.5 rounded-xl bg-brand-orange hover:bg-orange-600 text-white font-bold text-xs shadow-md flex items-center gap-2 transition"
         >
           <Plus className="w-4 h-4" />
-          <span>Adicionar Novo Produto</span>
+          <span>{t.admin.addProduct}</span>
         </button>
       </div>
 
-      {/* Products Table */}
+      {products.length === 0 ? (
+        <VendorOnboarding
+          vendorPhone={vendorPhone}
+          onAddProduct={() => setIsModalOpen(true)}
+        />
+      ) : (
       <div className="p-6 rounded-3xl bg-white border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-gray-100 text-gray-400 uppercase tracking-wider font-semibold">
-                <th className="pb-3 px-2">Artigo</th>
-                <th className="pb-3 px-2">Categoria</th>
-                <th className="pb-3 px-2">Preço (XOF)</th>
-                <th className="pb-3 px-2">Disponibilidade</th>
-                <th className="pb-3 px-2">Destaque</th>
-                <th className="pb-3 px-2 text-right">Ação</th>
+                <th className="pb-3 px-2">{t.admin.item}</th>
+                <th className="pb-3 px-2">{t.admin.category}</th>
+                <th className="pb-3 px-2">{t.admin.price}</th>
+                <th className="pb-3 px-2">{t.admin.availability}</th>
+                <th className="pb-3 px-2">{t.admin.featured}</th>
+                <th className="pb-3 px-2 text-right">{t.admin.action}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
@@ -128,24 +222,26 @@ function AdminProductsContent() {
                     </div>
                     <div>
                       <div className="font-bold text-gray-900 line-clamp-1">{p.name}</div>
-                      <div className="text-[10px] text-gray-400 font-mono">ID: {p.id}</div>
+                      <div className="text-[10px] text-gray-400 font-mono">{t.admin.idLabel}: {p.id}</div>
                     </div>
                   </td>
 
                   {/* Category */}
                   <td className="py-3 px-2 uppercase font-bold text-brand-orange text-[10px]">
-                    {p.category}
+                    {t.categories[p.category]}
                   </td>
 
                   {/* Price */}
                   <td className="py-3 px-2 font-black text-gray-900 whitespace-nowrap">
-                    {formatXOF(p.price)}
+                    {formatXOF(p.price, language)}
                   </td>
 
                   {/* Stock */}
                   <td className="py-3 px-2">
                     <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[11px]">
-                      {p.stockCount} unidades
+                      {p.inStock && p.stockCount > 0
+                        ? `${p.stockCount} ${t.admin.units}`
+                        : t.products.outOfStock}
                     </span>
                   </td>
 
@@ -153,7 +249,7 @@ function AdminProductsContent() {
                   <td className="py-3 px-2">
                     {p.isFlashDeal ? (
                       <span className="px-2 py-0.5 rounded bg-red-100 text-brand-red font-bold text-[10px]">
-                        ⚡ Oferta
+                        {t.admin.offer}
                       </span>
                     ) : (
                       <span className="text-gray-400">-</span>
@@ -163,10 +259,14 @@ function AdminProductsContent() {
                   {/* Link */}
                   <td className="py-3 px-2 text-right">
                     <Link
-                      href={`/products/${p.id}`}
+                      href={
+                        INITIAL_PRODUCTS.some((product) => product.id === p.id)
+                          ? `/products/${p.id}`
+                          : `/products?product=${encodeURIComponent(p.id)}`
+                      }
                       className="text-brand-orange hover:underline font-semibold"
                     >
-                      Ver na Loja
+                      {t.admin.viewInStore}
                     </Link>
                   </td>
                 </tr>
@@ -175,6 +275,7 @@ function AdminProductsContent() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Add Product Modal */}
       {isModalOpen && (
@@ -183,7 +284,7 @@ function AdminProductsContent() {
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <h3 className="font-bold text-base text-gray-900 flex items-center gap-2">
                 <Package className="w-5 h-5 text-brand-orange" />
-                <span>Adicionar Novo Produto a Bissau</span>
+                <span>{t.admin.addProductTitle}</span>
               </h3>
               <button
                 onClick={() => setIsModalOpen(false)}
@@ -198,41 +299,51 @@ function AdminProductsContent() {
                 <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
                   <Check className="w-8 h-8" />
                 </div>
-                <h4 className="font-bold text-gray-900 text-lg">Produto Cadastrado com Sucesso!</h4>
-                <p className="text-xs text-gray-500">O produto já está visível no catálogo.</p>
+                <h4 className="font-bold text-gray-900 text-lg">{t.admin.productCreated}</h4>
+                <p className="text-xs text-gray-500">{t.admin.productVisible}</p>
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4 text-xs">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Nome do Produto (Português) *</label>
+                  <label className="block font-bold text-gray-700 mb-1">{t.admin.namePt}</label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex: Ventoinha Solar Recarregável"
+                    placeholder={t.admin.namePlaceholder}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">{t.admin.nameEn}</label>
+                  <input
+                    type="text"
+                    value={nameEn}
+                    onChange={(e) => setNameEn(e.target.value)}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Categoria *</label>
+                    <label className="block font-bold text-gray-700 mb-1">{t.admin.categoryRequired}</label>
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value as Category)}
                       className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange font-medium"
                     >
-                      <option value="eletronicos">Eletrónicos & Tech</option>
-                      <option value="alimentacao">Alimentação & Básicos</option>
-                      <option value="moda">Moda & Panos</option>
-                      <option value="eletrodomesticos">Eletrodomésticos & Solar</option>
-                      <option value="beleza">Beleza & Cuidados</option>
+                      <option value="eletronicos">{t.categories.eletronicos}</option>
+                      <option value="alimentacao">{t.categories.alimentacao}</option>
+                      <option value="moda">{t.categories.moda}</option>
+                      <option value="eletrodomesticos">{t.categories.eletrodomesticos}</option>
+                      <option value="beleza">{t.categories.beleza}</option>
                     </select>
                   </div>
 
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Stock (Quantidade) *</label>
+                    <label className="block font-bold text-gray-700 mb-1">{t.admin.stockRequired}</label>
                     <input
                       type="number"
                       required
@@ -246,49 +357,99 @@ function AdminProductsContent() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Preço em FCFA (XOF) *</label>
+                    <label className="block font-bold text-gray-700 mb-1">{t.admin.priceRequired}</label>
                     <input
                       type="number"
                       required
                       min={100}
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
-                      placeholder="Ex: 25000"
+                      placeholder="25000"
                       className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange font-bold"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-bold text-gray-700 mb-1">Preço Original (Opcional)</label>
+                    <label className="block font-bold text-gray-700 mb-1">{t.admin.originalPrice}</label>
                     <input
                       type="number"
                       value={originalPrice}
                       onChange={(e) => setOriginalPrice(e.target.value)}
-                      placeholder="Ex: 30000"
+                      placeholder="30000"
                       className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">URL da Imagem (Unsplash ou Direta)</label>
+                  <label className="block font-bold text-gray-700 mb-1">{t.admin.imageUrl}</label>
                   <input
                     type="url"
                     value={image}
-                    onChange={(e) => setImage(e.target.value)}
-                    placeholder="https://images.unsplash.com/..."
+                    onChange={(e) => {
+                      setImage(e.target.value);
+                      setUploadedImage('');
+                      setUploadedImageSize('');
+                      setImageError('');
+                    }}
+                    placeholder={t.admin.imageUrlPlaceholder}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange font-mono text-[11px]"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">Descrição do Produto *</label>
+                  <label htmlFor="product-image-upload" className="block font-bold text-gray-700 mb-1">
+                    {t.admin.uploadImage}
+                  </label>
+                  <input
+                    id="product-image-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs"
+                  />
+                  <p className="mt-1 text-[11px] text-gray-500">{t.admin.imageHelp}</p>
+                  {uploadedImageSize && (
+                    <p className="mt-1 text-[11px] text-emerald-700">
+                      {t.admin.imageSelected.replace('{size}', uploadedImageSize)}
+                    </p>
+                  )}
+                  {imageError && <p role="alert" className="mt-1 text-[11px] text-red-700">{imageError}</p>}
+                  {(uploadedImage || image) && (
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="relative h-16 w-16 overflow-hidden rounded-lg bg-gray-100">
+                        <Image
+                          src={uploadedImage || image}
+                          alt={t.admin.imagePreview}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </div>
+                      {uploadedImage && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUploadedImage('');
+                            setUploadedImageSize('');
+                          }}
+                          className="text-xs font-semibold text-red-700 hover:underline"
+                        >
+                          {t.admin.removeImage}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">{t.admin.descriptionRequired}</label>
                   <textarea
                     required
                     rows={3}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Detalhes, especificações e garantia..."
+                    placeholder={t.admin.descriptionPlaceholder}
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange"
                   ></textarea>
                 </div>
@@ -302,7 +463,7 @@ function AdminProductsContent() {
                     className="text-brand-orange focus:ring-brand-orange rounded"
                   />
                   <label htmlFor="flashDeal" className="font-semibold text-gray-700 cursor-pointer">
-                    Marcar como Oferta Relâmpago ⚡
+                    {t.admin.flashDeal}
                   </label>
                 </div>
 
@@ -311,14 +472,14 @@ function AdminProductsContent() {
                     type="submit"
                     className="flex-1 py-3 rounded-xl bg-brand-orange hover:bg-orange-600 text-white font-bold shadow-md transition"
                   >
-                    Guardar Produto
+                    {t.admin.saveProduct}
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
                     className="px-4 py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold"
                   >
-                    Cancelar
+                    {t.admin.cancel}
                   </button>
                 </div>
               </form>

@@ -6,6 +6,8 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
 import { getCurrentLocalAccount } from '@/lib/localAuth';
 import { Search, Menu, X, Globe, PhoneCall, LayoutDashboard, UserRound } from 'lucide-react';
+import { SITE_CONFIG, buildWhatsAppUrl } from '@/lib/siteConfig';
+import type { Language } from '@/lib/types';
 
 export default function Navbar() {
   const { language, setLanguage, t, searchQuery, setSearchQuery, setSelectedCategory } = useStore();
@@ -41,29 +43,39 @@ export default function Navbar() {
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              BissauStore
+              {SITE_CONFIG.storeName}
             </span>
             <span className="hidden sm:inline text-gray-400">|</span>
-            <span className="hidden sm:inline">Catálogo de produtos da Guiné-Bissau</span>
+            <span className="hidden sm:inline">{t.nav.contactLine}</span>
           </div>
           <div className="flex items-center gap-4 text-xs">
             <a
-              href="https://wa.me/245955000000?text=Olá%20BissauStore,%20tenho%20uma%20pergunta%20sobre%20um%20produto"
+              href={buildWhatsAppUrl(t.contact.catalogInquiry)}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-1 hover:text-emerald-400 transition"
             >
               <PhoneCall className="w-3 h-3 text-emerald-400" />
-              <span>WhatsApp: +245 955 00 00</span>
+              <span className="flex flex-col">
+                <span>WhatsApp: {SITE_CONFIG.whatsappDisplay}</span>
+                {SITE_CONFIG.whatsappOnly && (
+                  <span className="text-[10px] text-emerald-300">{t.contact.whatsappOnly}</span>
+                )}
+              </span>
             </a>
             <div className="flex items-center gap-1 border-l border-gray-700 pl-3">
               <Globe className="w-3 h-3 text-brand-orange" />
-              <button
-                onClick={() => setLanguage(language === 'pt' ? 'en' : 'pt')}
-                className="font-medium hover:text-white uppercase transition"
-              >
-                {language === 'pt' ? 'PT' : 'EN'}
-              </button>
+              {(['pt', 'en', 'fr'] as Language[]).map((locale) => (
+                <button
+                  key={locale}
+                  type="button"
+                  aria-pressed={language === locale}
+                  onClick={() => setLanguage(locale)}
+                  className={`font-medium uppercase transition hover:text-white ${language === locale ? 'text-white' : 'text-gray-400'}`}
+                >
+                  {locale}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -79,7 +91,7 @@ export default function Navbar() {
           <div className="hidden min-[380px]:block">
             <div className="flex items-center gap-1">
               <span className="font-extrabold text-base sm:text-xl tracking-tight text-gray-900">
-                Bissau<span className="text-brand-orange">Store</span>
+                {SITE_CONFIG.storeName}
               </span>
               <span className="text-[9px] px-1 py-0.2 rounded bg-brand-green/10 text-brand-green font-bold border border-brand-green/20">
                 .GW
@@ -102,7 +114,7 @@ export default function Navbar() {
             type="submit"
             className="hidden sm:block absolute right-1.5 top-1.5 px-4 py-1.5 bg-brand-orange hover:bg-orange-600 text-white rounded-full text-xs font-semibold shadow-sm transition"
           >
-            Buscar
+            {t.nav.searchButton}
           </button>
         </form>
 
@@ -137,14 +149,14 @@ export default function Navbar() {
             href="/products"
             className="flex items-center gap-1.5 p-2 sm:px-3.5 sm:py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl font-medium text-xs sm:text-sm transition"
           >
-            <span className="font-semibold">{t.nav.products}</span>
+            <span className="font-semibold">            {t.nav.products}</span>
           </Link>
 
           {/* Mobile Menu Button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="md:hidden p-2 text-gray-600 hover:bg-gray-100 rounded-lg"
-            aria-label="Menu"
+            aria-label={t.nav.menu}
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -179,7 +191,7 @@ export default function Navbar() {
       {mobileMenuOpen && (
         <div className="md:hidden bg-white border-t border-gray-200 px-4 py-4 space-y-4 shadow-lg">
           <div className="space-y-1 pt-1">
-            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider px-2">Categorias</p>
+            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider px-2">{t.nav.categories}</p>
             <button onClick={() => handleCategoryClick('all')} className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg">
               {t.categories.all}
             </button>
