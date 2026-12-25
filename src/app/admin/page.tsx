@@ -1,12 +1,15 @@
 'use client';
 
 import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/context/StoreContext';
 import { filterProductsByVendor, useVendorEmail, useVendorPhone } from '@/lib/vendor';
 import VendorAdminGate from '@/components/VendorAdminGate';
-import { MessageCircle, Package, PlusCircle, Store } from 'lucide-react';
+import { ClipboardList, MessageCircle, Package, PlusCircle, Store } from 'lucide-react';
 import { SITE_CONFIG, buildWhatsAppUrl } from '@/lib/siteConfig';
 import VendorOnboarding from '@/components/VendorOnboarding';
+import { api, type ApiOrder } from '@/lib/api';
+import { formatXOF } from '@/lib/formatters';
 
 export default function AdminDashboardPage() {
   return (
@@ -17,12 +20,32 @@ export default function AdminDashboardPage() {
 }
 
 function AdminDashboardContent() {
-  const { products: allProducts, t } = useStore();
+  const { products: allProducts, t, language } = useStore();
   const vendorEmail = useVendorEmail() ?? '';
   const vendorPhone = useVendorPhone();
   const products = filterProductsByVendor(allProducts, vendorEmail);
   const inStockCount = products.filter((product) => product.inStock && product.stockCount > 0).length;
   const categoryCount = new Set(products.map((product) => product.category)).size;
+  const [orders, setOrders] = useState<ApiOrder[]>([]);
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
+
+  const loadOrders = useCallback(async () => {
+    try {
+      const data = await api.listOrders();
+      setOrders(data.orders);
+    } catch {
+      setOrders([]);
+    } finally {
+      setOrdersLoaded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadOrders();
+    const onFocus = () => void loadOrders();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadOrders]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
@@ -68,6 +91,52 @@ function AdminDashboardContent() {
       </div>
 
       {products.length === 0 && <VendorOnboarding vendorPhone={vendorPhone} />}
+
+      <section className="p-6 rounded-3xl bg-white border border-gray-100 shadow-sm space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="w-5 h-5 text-brand-orange" />
+            <h2 className="font-bold text-base text-gray-900">{t.admin.ordersTitle}</h2>
+          </div>
+          <span className="text-xs text-gray-500">
+            {t.admin.ordersCount.replace('{count}', String(orders.length))}
+          </span>
+        </div>
+        {ordersLoaded && orders.length === 0 && (
+          <p className="text-xs text-gray-500">{t.admin.ordersEmpty}</p>
+        )}
+        {orders.length > 0 && (
+          <div className="space-y-3">
+            {orders.slice(0, 10).map((order) => (
+              <div key={order.id} className="rounded-2xl border border-gray-100 p-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-mono text-gray-400">{order.id}</p>
+                    <p className="text-sm font-bold text-gray-900">
+                      {order.buyerName} · {order.buyerPhone}
+                    </p>
+                    {order.deliveryZone && (
+                      <p className="text-xs text-gray-500">{t.checkout.deliveryZone}: {order.deliveryZone}</p>
+                    )}
+                  </div>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                    {order.paymentMethod === 'payment_on_delivery' ? t.checkout.paymentOnDelivery : order.paymentMethod}
+                  </span>
+                </div>
+                <ul className="text-xs text-gray-600 space-y-1">
+                  {order.items.map((item) => (
+                    <li key={item.productId} className="flex justify-between">
+                      <span>{item.title} × {item.quantity}</span>
+                      <span>{formatXOF(item.priceXof * item.quantity, language)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-right text-sm font-black text-gray-900">{formatXOF(order.totalXof, language)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="p-6 rounded-3xl bg-white border border-gray-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

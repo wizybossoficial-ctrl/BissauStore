@@ -1,20 +1,26 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useStore } from '@/context/StoreContext';
 import { formatXOF } from '@/lib/formatters';
 import { buildWhatsAppUrl } from '@/lib/siteConfig';
-import { MessageCircle, Star, ArrowLeft } from 'lucide-react';
+import { MessageCircle, Star, ArrowLeft, ShoppingCart } from 'lucide-react';
 
 export default function ProductDetailClient({ productId }: { productId?: string }) {
   const params = useParams();
-  const { products, language, t } = useStore();
+  const { products, language, t, addToCart } = useStore();
+  const [justAdded, setJustAdded] = useState(false);
 
-  const routeProductId = params.id;
+  const routeProductId = params?.id;
   const selectedProductId = productId ?? (typeof routeProductId === 'string' ? routeProductId : undefined);
   const product = products.find((p) => p.id === selectedProductId);
+
+  useEffect(() => {
+    setJustAdded(false);
+  }, [selectedProductId]);
 
   if (!product) {
     return (
@@ -119,7 +125,25 @@ export default function ProductDetailClient({ productId }: { productId?: string 
             </p>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 space-y-3">
+            <button
+              type="button"
+              disabled={!product.inStock || product.stockCount <= 0}
+              onClick={() => {
+                addToCart(product);
+                setJustAdded(true);
+              }}
+              className="w-full py-3.5 px-4 rounded-2xl font-bold text-sm bg-brand-orange hover:bg-orange-600 text-white flex items-center justify-center gap-2 transition disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              <span>{justAdded ? t.products.addedToOrder : t.products.addToOrder}</span>
+            </button>
+            <Link
+              href="/checkout"
+              className="w-full py-2.5 px-4 rounded-2xl font-bold text-xs bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 flex items-center justify-center gap-2 transition"
+            >
+              {t.products.viewCart}
+            </Link>
             <a
               href={buildWhatsAppUrl(whatsappMessage, product.vendorPhone)}
               target="_blank"

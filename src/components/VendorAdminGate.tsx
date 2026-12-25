@@ -4,36 +4,31 @@ import { type ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ShieldAlert } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { getCurrentLocalAccount } from '@/lib/localAuth';
 import { VendorEmailContext, VendorPhoneContext } from '@/lib/vendor';
 import { normalizeGwPhone } from '@/lib/formatters';
 import { useStore } from '@/context/StoreContext';
 
 export default function VendorAdminGate({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { t } = useStore();
+  const { t, user, isAuthLoading } = useStore();
   const [isChecking, setIsChecking] = useState(true);
   const [vendorEmail, setVendorEmail] = useState<string | null>(null);
   const [vendorPhone, setVendorPhone] = useState<string | null>(null);
   const [isSignedIn, setIsSignedIn] = useState(false);
 
   useEffect(() => {
-    let account = null;
-    try {
-      account = getCurrentLocalAccount();
-    } catch {
-      account = null;
-    }
-    setIsSignedIn(account !== null);
-    setVendorEmail(account?.role === 'vendor' ? account.email : null);
-    setVendorPhone(account?.role === 'vendor' ? normalizeGwPhone(account.phone) : null);
+    if (isAuthLoading) return;
+    setIsSignedIn(user !== null);
+    const isVendor = user?.role === 'vendor' || user?.role === 'admin';
+    setVendorEmail(isVendor && user ? user.email : null);
+    setVendorPhone(isVendor && user ? normalizeGwPhone(user.whatsappPhone) || null : null);
     setIsChecking(false);
-    if (!account) {
+    if (!user) {
       router.replace('/sign-in');
     }
-  }, [router]);
+  }, [router, user, isAuthLoading]);
 
-  if (isChecking || !isSignedIn) {
+  if (isAuthLoading || isChecking || !isSignedIn) {
     return <div className="min-h-[60vh]" aria-busy="true" />;
   }
 

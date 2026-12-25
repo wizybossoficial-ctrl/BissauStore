@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react';
-import { DEFAULT_VENDOR_EMAIL } from './data';
+import { SITE_CONFIG } from './siteConfig';
 import type { Product } from './types';
 
-// Provided by VendorAdminGate once a vendor session has been verified.
+// Provided by VendorAdminGate once a vendor session has been verified server-side.
 export const VendorEmailContext = createContext<string | null>(null);
 export const VendorPhoneContext = createContext<string | null>(null);
 
@@ -16,9 +16,9 @@ export function useVendorPhone(): string | null {
 
 const normalize = (email: string) => email.trim().toLowerCase();
 
-// Records saved before multi-vendor support have no owner and belong to the main seller.
+// Legacy records without an owner belong to the main seller.
 export function getProductVendor(product: Product): string {
-  return normalize(product.vendorEmail ?? DEFAULT_VENDOR_EMAIL);
+  return normalize(product.vendorEmail ?? SITE_CONFIG.defaultVendorEmail);
 }
 
 export function filterProductsByVendor(products: Product[], vendorEmail: string): Product[] {

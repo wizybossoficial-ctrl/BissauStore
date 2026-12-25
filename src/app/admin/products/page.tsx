@@ -4,13 +4,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useStore } from '@/context/StoreContext';
-import { formatXOF, normalizeGwPhone } from '@/lib/formatters';
-import { Product, Category } from '@/lib/types';
-import { INITIAL_PRODUCTS } from '@/lib/data';
+import { formatXOF } from '@/lib/formatters';
+import { Category } from '@/lib/types';
 import { filterProductsByVendor, useVendorEmail, useVendorPhone } from '@/lib/vendor';
 import VendorAdminGate from '@/components/VendorAdminGate';
 import VendorOnboarding from '@/components/VendorOnboarding';
-import { ArrowLeft, Plus, Package, X, Check } from 'lucide-react';
+import { ArrowLeft, Plus, Package, X, Check, Trash2 } from 'lucide-react';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_STORED_IMAGE_BYTES = 512 * 1024;
@@ -71,25 +70,25 @@ export default function AdminProductsPage() {
 }
 
 function AdminProductsContent() {
-  const { products: allProducts, addProduct, language, t } = useStore();
+  const { products: allProducts, addProduct, deleteProduct, language, t } = useStore();
   const vendorEmail = useVendorEmail();
   const vendorPhone = useVendorPhone();
   const products = filterProductsByVendor(allProducts, vendorEmail ?? '');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Form State for new product
   const [name, setName] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [category, setCategory] = useState<Category>('eletronicos');
   const [price, setPrice] = useState('');
-  const [originalPrice, setOriginalPrice] = useState('');
   const [stockCount, setStockCount] = useState('10');
   const [image, setImage] = useState('');
   const [uploadedImage, setUploadedImage] = useState('');
   const [uploadedImageSize, setUploadedImageSize] = useState('');
   const [imageError, setImageError] = useState('');
   const [description, setDescription] = useState('');
-  const [isFlashDeal, setIsFlashDeal] = useState(false);
   const [successMsg, setSuccessMsg] = useState(false);
 
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -116,33 +115,29 @@ function AdminProductsContent() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vendorEmail) return;
-    const newProd: Product = {
-      id: `prod-${Date.now()}`,
-      vendorEmail,
-      vendorPhone: normalizeGwPhone(vendorPhone ?? '') || undefined,
-      name,
-      nameEn: nameEn || name,
-      description,
-      descriptionEn: description,
-      category,
-      price: Number(price),
-      originalPrice: originalPrice ? Number(originalPrice) : undefined,
-      stockCount: Number(stockCount),
-      inStock: Number(stockCount) > 0,
-      image: uploadedImage || image || FALLBACK_PRODUCT_IMAGE,
-      isFlashDeal,
-    };
+    if (!vendorEmail || isSaving) return;
+    setIsSaving(true);
+    setImageError('');
 
     try {
-      addProduct(newProd);
+      await addProduct({
+        title: name,
+        description,
+        category,
+        price: Number(price),
+        stock: Number(stockCount),
+        image: uploadedImage || image || FALLBACK_PRODUCT_IMAGE,
+      });
     } catch {
       setImageError(t.admin.productSaveFailed);
+      setIsSaving(false);
       return;
     }
+
     setSuccessMsg(true);
+    setIsSaving(false);
     setTimeout(() => {
       setSuccessMsg(false);
       setIsModalOpen(false);
@@ -150,13 +145,25 @@ function AdminProductsContent() {
       setName('');
       setNameEn('');
       setPrice('');
-      setOriginalPrice('');
       setDescription('');
       setImage('');
       setUploadedImage('');
       setUploadedImageSize('');
       setImageError('');
     }, 1200);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    setImageError('');
+    try {
+      await deleteProduct(id);
+    } catch {
+      setImageError(t.admin.productDeleteFailed);
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -256,18 +263,24 @@ function AdminProductsContent() {
                     )}
                   </td>
 
-                  {/* Link */}
-                  <td className="py-3 px-2 text-right">
+                  {/* Link + Delete */}
+                  <td className="py-3 px-2 text-right whitespace-nowrap">
                     <Link
-                      href={
-                        INITIAL_PRODUCTS.some((product) => product.id === p.id)
-                          ? `/products/${p.id}`
-                          : `/products?product=${encodeURIComponent(p.id)}`
-                      }
+                      href={`/products/${encodeURIComponent(p.id)}`}
                       className="text-brand-orange hover:underline font-semibold"
                     >
                       {t.admin.viewInStore}
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(p.id)}
+                      disabled={deletingId === p.id}
+                      aria-label={t.admin.deleteProduct}
+                      title={t.admin.deleteProduct}
+                      className="ml-3 inline-flex align-middle text-gray-400 hover:text-red-600 disabled:opacity-40 transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -369,16 +382,6 @@ function AdminProductsContent() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-bold text-gray-700 mb-1">{t.admin.originalPrice}</label>
-                    <input
-                      type="number"
-                      value={originalPrice}
-                      onChange={(e) => setOriginalPrice(e.target.value)}
-                      placeholder="30000"
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-brand-orange"
-                    />
-                  </div>
                 </div>
 
                 <div>
@@ -454,25 +457,15 @@ function AdminProductsContent() {
                   ></textarea>
                 </div>
 
-                <div className="flex items-center gap-2 pt-1">
-                  <input
-                    type="checkbox"
-                    id="flashDeal"
-                    checked={isFlashDeal}
-                    onChange={(e) => setIsFlashDeal(e.target.checked)}
-                    className="text-brand-orange focus:ring-brand-orange rounded"
-                  />
-                  <label htmlFor="flashDeal" className="font-semibold text-gray-700 cursor-pointer">
-                    {t.admin.flashDeal}
-                  </label>
-                </div>
+
 
                 <div className="flex items-center gap-3 pt-3">
                   <button
                     type="submit"
-                    className="flex-1 py-3 rounded-xl bg-brand-orange hover:bg-orange-600 text-white font-bold shadow-md transition"
+                    disabled={isSaving}
+                    className="flex-1 py-3 rounded-xl bg-brand-orange hover:bg-orange-600 text-white font-bold shadow-md transition disabled:opacity-50"
                   >
-                    {t.admin.saveProduct}
+                    {isSaving ? t.admin.savingProduct : t.admin.saveProduct}
                   </button>
                   <button
                     type="button"

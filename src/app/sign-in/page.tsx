@@ -5,10 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, LockKeyhole, Mail, ShoppingBag } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
-import { LocalAuthError, signInLocally } from '@/lib/localAuth';
+import { ApiError } from '@/lib/api';
 
 export default function SignInPage() {
-  const { t } = useStore();
+  const { t, signIn } = useStore();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,10 +21,17 @@ export default function SignInPage() {
     setIsSubmitting(true);
 
     try {
-      await signInLocally(email, password);
-      router.push('/');
+      const user = await signIn(email, password);
+      router.push(user.role === 'vendor' || user.role === 'admin' ? '/admin' : '/products');
     } catch (caughtError) {
-      setError(caughtError instanceof LocalAuthError ? t.account[caughtError.code] : t.account.signInError);
+      const code = caughtError instanceof ApiError ? caughtError.code : undefined;
+      setError(
+        code === 'signInError'
+          ? t.account.signInError
+          : code === 'database_unavailable'
+            ? t.account.serviceUnavailable
+            : t.account.signInError
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -45,7 +52,7 @@ export default function SignInPage() {
           <h1 className="text-3xl font-black tracking-tight text-gray-900">{t.account.signInTitle}</h1>
           <p className="mt-2 text-sm leading-6 text-gray-500">{t.account.signInSubtitle}</p>
 
-          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-5 text-amber-900">{t.account.localOnlyNotice}</p>
+
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <label className="block">

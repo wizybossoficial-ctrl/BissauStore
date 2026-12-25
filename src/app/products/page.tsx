@@ -27,7 +27,7 @@ const POPULAR_BRANDS: Record<string, string[]> = {
 };
 
 export default function ProductsPage() {
-  const { products, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, t } = useStore();
+  const { products, isCatalogLoading, selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, t } = useStore();
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
   const [detailProductId, setDetailProductId] = useState<string | null>(null);
 
@@ -84,6 +84,14 @@ export default function ProductsPage() {
 
   if (detailProductId) {
     return <ProductDetailClient productId={detailProductId} />;
+  }
+
+  if (isCatalogLoading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-16 text-center text-sm text-gray-500" aria-busy="true">
+        {t.products.loading}
+      </div>
+    );
   }
 
   if (products.length === 0) {

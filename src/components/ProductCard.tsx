@@ -3,25 +3,21 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { Product } from '@/lib/types';
-import { INITIAL_PRODUCTS } from '@/lib/data';
 import { useStore } from '@/context/StoreContext';
 import { formatXOF } from '@/lib/formatters';
 import { buildWhatsAppUrl } from '@/lib/siteConfig';
-import { Star, MessageCircle } from 'lucide-react';
+import { Star, MessageCircle, ShoppingCart } from 'lucide-react';
 
 interface ProductCardProps {
   product: Product;
 }
 
 export default function ProductCard({ product }: ProductCardProps) {
-  const { language, t } = useStore();
+  const { language, t, addToCart } = useStore();
 
   const title = language === 'pt' ? product.name : product.nameEn;
   const description = language === 'pt' ? product.description : product.descriptionEn;
-  const hasStaticDetailPage = INITIAL_PRODUCTS.some((item) => item.id === product.id);
-  const detailHref = hasStaticDetailPage
-    ? `/products/${product.id}`
-    : `/products?product=${encodeURIComponent(product.id)}`;
+  const detailHref = `/products/${encodeURIComponent(product.id)}`;
 
   const whatsappMessage = t.contact.productInquiry
     .replace('{name}', title)
@@ -95,7 +91,16 @@ export default function ProductCard({ product }: ProductCardProps) {
           </span>
         </div>
 
-        <div className="pt-1">
+        <div className="pt-1 space-y-2">
+          <button
+            type="button"
+            disabled={!product.inStock || product.stockCount <= 0}
+            onClick={() => addToCart(product)}
+            className="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-brand-orange hover:bg-orange-600 text-white flex items-center justify-center gap-2 transition disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500"
+          >
+            <ShoppingCart className="w-4 h-4" />
+            <span>{t.products.addToOrder}</span>
+          </button>
           <a
             href={buildWhatsAppUrl(whatsappMessage, product.vendorPhone)}
             target="_blank"

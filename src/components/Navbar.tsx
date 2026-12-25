@@ -1,24 +1,25 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useStore } from '@/context/StoreContext';
-import { getCurrentLocalAccount } from '@/lib/localAuth';
-import { Search, Menu, X, Globe, PhoneCall, LayoutDashboard, UserRound } from 'lucide-react';
+import { Search, Menu, X, Globe, PhoneCall, LayoutDashboard, UserRound, LogOut, ShoppingCart } from 'lucide-react';
 import { SITE_CONFIG, buildWhatsAppUrl } from '@/lib/siteConfig';
 import type { Language } from '@/lib/types';
 
 export default function Navbar() {
-  const { language, setLanguage, t, searchQuery, setSearchQuery, setSelectedCategory } = useStore();
+  const { language, setLanguage, t, searchQuery, setSearchQuery, setSelectedCategory, user, signOut, cartCount } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isVendor, setIsVendor] = useState(false);
+  const isVendor = user?.role === 'vendor' || user?.role === 'admin';
   const router = useRouter();
   const pathname = usePathname();
 
-  useEffect(() => {
-    setIsVendor(getCurrentLocalAccount()?.role === 'vendor');
-  }, [pathname]);
+  const handleSignOut = async () => {
+    await signOut();
+    setMobileMenuOpen(false);
+    router.push('/');
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,20 +121,36 @@ export default function Navbar() {
 
         {/* Account and menu actions */}
         <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
-          <div className="hidden md:flex items-center gap-2">
-            <Link
-              href="/sign-in"
-              className="px-2 py-2 text-xs font-semibold text-gray-700 hover:text-brand-orange transition"
-            >
-              {t.nav.signIn}
-            </Link>
-            <Link
-              href="/sign-up"
-              className="px-3 py-2 text-xs font-bold text-white bg-brand-orange hover:bg-orange-600 rounded-lg shadow-sm transition"
-            >
-              {t.nav.createAccount}
-            </Link>
-          </div>
+          {user ? (
+            <div className="hidden md:flex items-center gap-2">
+              <span className="hidden lg:inline max-w-[160px] truncate px-2 py-2 text-xs font-semibold text-gray-700" title={user.email}>
+                {user.storeName || user.email}
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="px-2 py-2 text-xs font-semibold text-gray-700 hover:text-brand-orange transition flex items-center gap-1"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                {t.nav.signOut}
+              </button>
+            </div>
+          ) : (
+            <div className="hidden md:flex items-center gap-2">
+              <Link
+                href="/sign-in"
+                className="px-2 py-2 text-xs font-semibold text-gray-700 hover:text-brand-orange transition"
+              >
+                {t.nav.signIn}
+              </Link>
+              <Link
+                href="/sign-up"
+                className="px-3 py-2 text-xs font-bold text-white bg-brand-orange hover:bg-orange-600 rounded-lg shadow-sm transition"
+              >
+                {t.nav.createAccount}
+              </Link>
+            </div>
+          )}
 
           {isVendor && (
             <Link
@@ -146,10 +163,23 @@ export default function Navbar() {
           )}
 
           <Link
+            href="/checkout"
+            className="relative flex items-center gap-1.5 p-2 sm:px-3.5 sm:py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-medium text-xs sm:text-sm transition"
+          >
+            <ShoppingCart className="w-4 h-4" />
+            <span className="hidden sm:inline font-semibold">{t.nav.cart}</span>
+            {cartCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-orange px-1 text-[10px] font-black text-white">
+                {cartCount}
+              </span>
+            )}
+          </Link>
+
+          <Link
             href="/products"
             className="flex items-center gap-1.5 p-2 sm:px-3.5 sm:py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl font-medium text-xs sm:text-sm transition"
           >
-            <span className="font-semibold">            {t.nav.products}</span>
+            <span className="font-semibold">{t.nav.products}</span>
           </Link>
 
           {/* Mobile Menu Button */}
@@ -210,21 +240,40 @@ export default function Navbar() {
           </div>
 
           <div className="border-t border-gray-100 pt-3 flex flex-col gap-2">
-            <Link
-              href="/sign-in"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
-            >
-              <UserRound className="w-4 h-4 text-gray-500" />
-              {t.nav.signIn}
-            </Link>
-            <Link
-              href="/sign-up"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50 rounded-lg"
-            >
-              {t.nav.createAccount}
-            </Link>
+            {user ? (
+              <>
+                <p className="px-3 py-2 text-xs font-semibold text-gray-500 truncate">
+                  <UserRound className="inline w-4 h-4 text-gray-500 mr-1.5" />
+                  {user.storeName || user.email}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg text-left"
+                >
+                  <LogOut className="w-4 h-4 text-gray-500" />
+                  {t.nav.signOut}
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/sign-in"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                >
+                  <UserRound className="w-4 h-4 text-gray-500" />
+                  {t.nav.signIn}
+                </Link>
+                <Link
+                  href="/sign-up"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 text-sm font-semibold text-brand-orange hover:bg-orange-50 rounded-lg"
+                >
+                  {t.nav.createAccount}
+                </Link>
+              </>
+            )}
             {isVendor && (
               <Link
                 href="/admin"
